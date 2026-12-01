@@ -52,7 +52,7 @@ tasks.register('generateLineage') {
 tasks.register('verifyExampleLineage') {
     group = 'verification'
     description = 'Verifies published lineage for the example customer procedure.'
-    dependsOn(':publishLineage')
+    dependsOn(':publishLineage', ':computeLineageReachability')
     doLast {
         def astDir = new File(lineageBuildRoot, '1.parse/sql/application/ast')
         def observationsDir = new File(lineageBuildRoot, '2.observe/sql/application')
@@ -81,6 +81,43 @@ tasks.register('verifyExampleLineage') {
         ]
         if (!edges.containsAll(expected)) {
             throw new GradleException("Published customer lineage is incomplete. Expected ${expected}, found ${edges}.")
+        }
+
+        // Java entry → JDBC insert → PL/SQL routine → tables, stitched on typed refs.
+        def reachabilityFile = new File(lineageBuildRoot, '5.merge/lineage-reachability.xml')
+        requireFiles([reachabilityFile])
+        def reachability = new groovy.xml.XmlSlurper().parse(reachabilityFile)
+        def entry = reachability.entry.find { it.@key.text() == 'urn:fd:entry:example:http:POST%20/customers' }
+        if (entry.isEmpty()) {
+            throw new GradleException('Reachability is missing entry POST /customers.')
+        }
+        def reached = entry.reaches.collect { it.@key.text() } as Set
+        def expectedReach = [
+                'urn:fd:column:example:dsa:raw_customer.customer_id',
+                'urn:fd:column:example:dsa:raw_customer.customer_name',
+                'urn:fd:column:example:dsa:raw_customer.city',
+                'urn:fd:column:example:dsa:raw_customer.annual_revenue',
+                'urn:fd:table:example:dsa:raw_customer',
+                'urn:fd:routine:example:dsa:load_customer_lineage',
+                'urn:fd:table:example:dsa:valid_customer',
+                'urn:fd:table:example:dsa:merged_customer'
+        ]
+        def missing = expectedReach - reached
+        if (missing) {
+            throw new GradleException("POST /customers reachability incomplete. Missing ${missing}.")
+        }
+
+        def javaFlows = new File(lineageBuildRoot, '3.direct-flow/java/applicationJava/direct-flow.applicationJava.xml')
+        requireFiles([javaFlows])
+        def diagnostics = new groovy.xml.XmlSlurper().parse(javaFlows).depthFirst()
+                .findAll { it.name() == 'diagnostic' }
+                .collect { it.@code.text() }
+                .countBy { it }
+        logger.lifecycle("Java diagnostics: ${diagnostics ?: 'none'}")
+        def allowedDiagnostics = ['unmodeled-call': 1]
+        def unexpected = diagnostics.findAll { code, n -> n > (allowedDiagnostics[code] ?: 0) }
+        if (unexpected) {
+            throw new GradleException("Unexpected Java diagnostics ${unexpected}; allowed ${allowedDiagnostics}.")
         }
     }
 }
