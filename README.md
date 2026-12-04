@@ -36,6 +36,19 @@ dsa.customer_reference -> dsa.valid_customer
 dsa.valid_customer     -> dsa.merged_customer
 ```
 
+A Spring Boot intake slice (`2-application/src/main/java/.../intake/`) adds Java:
+`POST /customers` → `CustomerIntakeService` → `RawCustomerRepository`
+(implemented by `JdbcRawCustomerRepository`) inserts into `raw_customer` via
+`JdbcTemplate`, then `LineageLoaderService` runs `begin load_customer_lineage; end;`. With `systemId = 'example'`
+the Java and PL/SQL flows stitch on typed refs, and
+`5.merge/lineage-reachability.xml` closes the entry over both languages:
+
+```text
+POST /customers -> dsa.raw_customer.{customer_id,customer_name,city,annual_revenue}
+                -> dsa.raw_customer -> dsa.load_customer_lineage
+                -> dsa.valid_customer -> dsa.merged_customer
+```
+
 The pipeline uses **XIR** (eXtensible Intermediate Representation) for
 structured intermediate artifacts. Think of it as a representation for
 structured data, not the lineage model itself. You do not need deep XML or XIR
@@ -92,11 +105,15 @@ then follow the generated artifacts:
 | Extracted DDL | `build/projects/application/ddl/` |
 | Parsed PL/SQL syntax as XIR | `build/lineage-uniform/1.parse/sql/application/ast/` |
 | Semantic observations as XIR | `build/lineage-uniform/2.observe/sql/application/` |
+| Java direct flows + diagnostics | `build/lineage-uniform/3.direct-flow/java/applicationJava/` |
+| Cross-language reachability | `build/lineage-uniform/5.merge/lineage-reachability.xml` |
 | Published GraphML | `build/lineage-uniform/9.publish/artifacts/graphml/lineage.graphml` |
 | Lineage report | `build/reports/lineage-report.html` |
 
 `verifyExampleLineage` checks the procedure's AST and observation and the
-three expected GraphML edges above. Published artifacts also include RDF, JSON,
+three expected GraphML edges above, the `POST /customers` reachability closure,
+and that Java diagnostics stay within the allowed budget (one `unmodeled-call`
+for `SpringApplication.run`). Published artifacts also include RDF, JSON,
 and per-processor XIR. Set `-PbuildRoot=<path>` or `LINEAGE_BUILD_ROOT` to
 change the default lineage output directory.
 

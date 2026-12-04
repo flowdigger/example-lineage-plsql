@@ -9,6 +9,7 @@ plugins {
     // Current lineage pipeline and parser plugins
     id 'org.flowdigger.antlr' apply false
     id 'org.flowdigger.antlr.plsql' apply false
+    id 'org.flowdigger.antlr.java' apply false
     id 'org.flowdigger.xml' apply false
     id 'org.flowdigger.python' apply false
     id 'org.flowdigger.ooxml' apply false

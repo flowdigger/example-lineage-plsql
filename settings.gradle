@@ -6,6 +6,7 @@ pluginManagement {
         id 'org.flowdigger.gradle.archi' version archiPluginVersion
         id 'org.flowdigger.antlr' version '1.0.3'
         id 'org.flowdigger.antlr.plsql' version '1.0.1'
+        id 'org.flowdigger.antlr.java' version '1.0.1'
         id 'org.flowdigger.xml' version '1.0.1'
         id 'org.flowdigger.python' version '1.0.1'
         id 'org.flowdigger.ooxml' version '1.0.1'
