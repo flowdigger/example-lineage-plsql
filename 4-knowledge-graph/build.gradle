@@ -34,6 +34,30 @@ tasks.named('test') {
 }
 
 def reportDir = layout.buildDirectory.dir('graph-report')
+def lineageBuildRoot = rootProject.file(providers.gradleProperty('buildRoot')
+        .orElse(providers.environmentVariable('LINEAGE_BUILD_ROOT'))
+        .orElse(rootProject.layout.buildDirectory.dir('lineage-uniform').map { it.asFile.absolutePath })
+        .get())
+
+tasks.register('loadGeneratedLineage', JavaExec) {
+    group = 'lineage'
+    description = 'Loads generated lineage into the Neo4j instance configured by environment variables.'
+    dependsOn(':verifyExampleLineage', tasks.named('classes'))
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'name.jurgenei.example.lineage.knowledgegraph.GeneratedLineageRunner'
+    args = ['local', rootProject.projectDir.absolutePath, lineageBuildRoot.absolutePath,
+            reportDir.get().dir('local').asFile.absolutePath]
+}
+
+tasks.register('verifyGeneratedLineageGraph', JavaExec) {
+    group = 'verification'
+    description = 'Loads and verifies generated lineage in an isolated Neo4j Testcontainer.'
+    dependsOn(':verifyExampleLineage', tasks.named('classes'))
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'name.jurgenei.example.lineage.knowledgegraph.GeneratedLineageRunner'
+    args = ['testcontainer', rootProject.projectDir.absolutePath, lineageBuildRoot.absolutePath,
+            reportDir.get().dir('testcontainer').asFile.absolutePath]
+}
 
 tasks.register('startKnowledgeGraphContainer', JavaExec) {
     group = 'lineage'
@@ -92,19 +116,13 @@ tasks.register('startKnowledgeGraph') {
 
 tasks.register('loadKnowledgeGraph') {
     group = 'lineage'
-    description = 'Loads architecture and lineage artifacts into graph model.'
-    dependsOn(':architecture:assembleArchitecture', ':lineage:generateLineage', 'startKnowledgeGraph', 'loadKnowledgeGraphStubData')
+    description = 'Loads generated lineage into a configured local Neo4j instance.'
+    dependsOn('loadGeneratedLineage')
     outputs.file(reportsDir.map { it.file('graph-load-report.html') })
     doLast {
-        def architectureReport = reportsDir.get().file('architecture-report.html').asFile
-        def lineageReport = reportsDir.get().file('lineage-report.html').asFile
-        def knowledgeGraphStartReport = reportsDir.get().file('knowledge-graph-start-report.html').asFile
-        def knowledgeGraphLoadReport = reportDir.get().file('load-report.json').asFile
-        requireFiles([architectureReport, lineageReport, knowledgeGraphStartReport, knowledgeGraphLoadReport])
+        def knowledgeGraphLoadReport = reportDir.get().file('local/generated-lineage-verification.json').asFile
+        requireFiles([knowledgeGraphLoadReport])
         writeReport('graph-load-report.html', 'Graph Load Report', [
-                "architectureReport=${architectureReport.name}",
-                "lineageReport=${lineageReport.name}",
-                "knowledgeGraphStartReport=${knowledgeGraphStartReport.name}",
                 "knowledgeGraphLoadReport=${knowledgeGraphLoadReport}",
                 "status=loaded"
         ])
@@ -114,21 +132,17 @@ tasks.register('loadKnowledgeGraph') {
 tasks.register('verifyKnowledgeGraph') {
     group = 'verification'
     description = 'Runs graph verification checks.'
-    dependsOn('loadKnowledgeGraph', 'verifyKnowledgeGraphModel')
+    dependsOn('verifyGeneratedLineageGraph')
     outputs.file(reportsDir.map { it.file('graph-report.html') })
     doLast {
-        def graphLoadReport = reportsDir.get().file('graph-load-report.html').asFile
-        def knowledgeGraphReport = reportDir.get().file('verification-report.json').asFile
-        def knowledgeGraphDump = reportDir.get().file('graph-dump.json').asFile
-        requireFiles([graphLoadReport, knowledgeGraphReport, knowledgeGraphDump])
+        def knowledgeGraphReport = reportDir.get().file('testcontainer/generated-lineage-verification.json').asFile
+        requireFiles([knowledgeGraphReport])
         if (!knowledgeGraphReport.text.contains('"status": "pass"')) {
             throw new GradleException("Knowledge graph verification report does not indicate pass: ${knowledgeGraphReport}")
         }
         writeReport('graph-report.html', 'Graph Verification Report', [
-                "graphLoadReport=${graphLoadReport.name}",
                 "knowledgeGraphVerification=${knowledgeGraphReport}",
-                "knowledgeGraphDump=${knowledgeGraphDump}",
-                "checks=expected-vertices,expected-relationships,table-lineage",
+                "checks=generated-table-flows,entry-reachability,architecture-bindings",
                 "status=pass"
         ])
     }
@@ -137,7 +151,7 @@ tasks.register('verifyKnowledgeGraph') {
 tasks.register('endToEndTest') {
     group = 'verification'
     description = 'Executes full architecture-to-lineage-to-graph scenario.'
-    dependsOn('verifyKnowledgeGraph')
+    dependsOn(':assembleArchitecture', ':generateLineage', 'verifyKnowledgeGraph')
     outputs.file(reportsDir.map { it.file('end-to-end-report.html') })
     doLast {
         def architectureReport = reportsDir.get().file('architecture-report.html').asFile

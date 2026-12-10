@@ -18,15 +18,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Checkout lineage build logic
-        run: bash .github/scripts/checkout-lineage-build-logic.sh
-
       - name: Setup Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+
+      - name: Bootstrap lineage build logic
+        run: bash .github/scripts/checkout-lineage-build-logic.sh
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x ./gradlew

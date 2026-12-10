@@ -12,13 +12,12 @@ class GrowthEndToEndGraphVerificationContractTest {
     @Test
     void shouldDeclareExpectedLineageEdgesForGraphVerification() throws Exception {
         Path root = ProjectRootPaths.root();
-        String seedCypher = Files.readString(root.resolve(Path.of("4-knowledge-graph", "src", "main", "resources", "stub", "knowledge-graph-seed.cypher")), StandardCharsets.UTF_8);
-        String knowledgeGraphFlow = Files.readString(root.resolve(Path.of("4-knowledge-graph", "src", "main", "java", "name", "jurgenei", "example", "lineage", "knowledgegraph", "KnowledgeGraphFlowService.java")), StandardCharsets.UTF_8);
-        assertThat(seedCypher).contains("CUSTOMER_REFERENCE");
-        assertThat(seedCypher).contains("RAW_CUSTOMER");
-        assertThat(seedCypher).contains("VALID_CUSTOMER");
-        assertThat(seedCypher).contains("MERGED_CUSTOMER");
-        assertThat(knowledgeGraphFlow).contains("\"status\": \"pass\"");
+        String runner = Files.readString(root.resolve(Path.of("4-knowledge-graph", "src", "main", "java", "name", "jurgenei", "example", "lineage", "knowledgegraph", "GeneratedLineageRunner.java")), StandardCharsets.UTF_8);
+        assertThat(runner).contains("9.publish/artifacts/graphml/lineage.graphml");
+        assertThat(runner).contains("5.merge/lineage-reachability.xml");
+        assertThat(runner).contains("dsa.raw_customer", "dsa.customer_reference",
+                "dsa.valid_customer", "dsa.merged_customer");
+        assertThat(runner).contains("\"status\": \"pass\"");
     }
 
     @Test

@@ -12,8 +12,8 @@ How can you discover where data comes from when the answer lives in code rather
 than a diagram? This Java and Gradle project explores that question with an
 Oracle PL/SQL example. It derives table lineage from Liquibase and PL/SQL
 artifacts, checks expected relationships, and publishes artifacts you can inspect.
-An ArchiMate model supplies architecture evidence; a separate Neo4j flow
-demonstrates graph verification with stub data.
+An ArchiMate model supplies architecture evidence; a Neo4j projection loads
+the generated lineage, reachability and representative metadata bindings.
 
 The broader idea is to treat technical artifacts as **evidence** and
 reconstruct knowledge through explicit, reproducible transformations rather
@@ -60,11 +60,11 @@ when you inspect or extend the pipeline.
 - The lineage tasks extract source DDL from Liquibase files; they do not need to
   deploy an Oracle schema or execute the procedure to derive lineage. Separate
   Oracle integration tests exercise database behavior.
-- `endToEndTest` orchestrates architecture export, lineage generation and
-  graph verification, but the Neo4j flow loads **stub data**, not the published
-  lineage artifacts. It does not prove that generated lineage reaches Neo4j.
-- `verifyExampleLineage` checks the customer procedure and GraphML edges
-  separately; `endToEndTest` does not invoke that specific verification task.
+- `endToEndTest` checks generated lineage and loads it into an isolated Neo4j
+  Testcontainer. The old stub-only tasks remain separate smoke examples.
+- Neo4j stores direct flows, reachability and architecture bindings as distinct
+  relationship types. Architecture/configuration bindings are declarations;
+  reachability edges summarize paths rather than assert direct flows.
 - Evidence traceability is a design goal, not a complete end-to-end guarantee.
   Provenance is carried through merge but remains incomplete after stitch;
   see [ADR-0011](https://flowdigger.github.io/adr/0011-preserve-provenance/)
@@ -82,13 +82,25 @@ when you inspect or extend the pipeline.
   configures the Archi version used by this project.
 - Docker for the Neo4j flow and Oracle integration tests.
 
-The lineage pipeline syncs the configured `main` branch of
-`flowdigger/example-lineage-plsql` into `build/lineage-source/` and consumes
-DDL extracted from the **local** Liquibase files under
-`build/projects/application/ddl/`. Be aware of this distinction when working
-with local changes. If a sibling `gradle-lineage-plugin` checkout exists, the
-build uses it; otherwise it resolves the configured plugin. CI checks out pinned
-build logic.
+The lineage pipeline reads Java from the current checkout and DDL extracted
+from its Liquibase files under `build/projects/application/ddl/`. Repository
+synchronization is disabled for this local source, so uncommitted changes are
+included without fetching or changing branches.
+
+The build resolves Flowdigger plugins from Maven local, the Gradle Plugin
+Portal and Maven Central. Version 1.1.2 artifacts must be available in one of
+those repositories; they are not yet published on Maven Central or the Plugin
+Portal. To build the pinned release revisions and publish them to Maven local:
+
+```bash
+bash .github/scripts/checkout-lineage-build-logic.sh
+```
+
+The script checks out pinned sources under `build/lineage-build-logic/` and
+refuses to overwrite existing checkouts. It publishes to Maven local, which
+can shadow remote artifacts. Set `JAVA_TOOL_OPTIONS=-Dmaven.repo.local=<path>`
+for both this command and Gradle commands to use an isolated Maven repository.
+A sibling checkout is not substituted automatically.
 
 ### Generate and verify customer lineage
 
@@ -110,23 +122,52 @@ then follow the generated artifacts:
 | Published GraphML | `build/lineage-uniform/9.publish/artifacts/graphml/lineage.graphml` |
 | Lineage report | `build/reports/lineage-report.html` |
 
-`verifyExampleLineage` checks the procedure's AST and observation and the
-three expected GraphML edges above, the `POST /customers` reachability closure,
+`verifyExampleLineage` checks the procedure's AST and observation, the three
+expected GraphML edges above, the `POST /customers` reachability closure,
+architecture bindings to the Spring configuration and Java/Oracle evidence,
 and that Java diagnostics stay within the allowed budget (one `unmodeled-call`
-for `SpringApplication.run`). Published artifacts also include RDF, JSON,
-and per-processor XIR. Set `-PbuildRoot=<path>` or `LINEAGE_BUILD_ROOT` to
-change the default lineage output directory.
+for `SpringApplication.run`). The architecture properties are declarations,
+not inferred configuration lineage. Published artifacts also include RDF,
+JSON, and per-processor XIR. Set `-PbuildRoot=<path>` or `LINEAGE_BUILD_ROOT`
+to change the default lineage output directory.
 
-### Run the graph lifecycle
+### Explore the Neo4j projection
+
+Set a local Neo4j password in your shell, then start the example instance and
+load generated artifacts:
+
+```bash
+export NEO4J_PASSWORD='<choose-a-local-password>'
+docker compose -f 4-knowledge-graph/compose.yaml up -d --wait
+./gradlew loadKnowledgeGraph
+```
+
+Open Neo4j Browser at `http://localhost:7474` with user `neo4j` and the
+password above. Query table flows and architecture bindings:
+
+```cypher
+MATCH (s:ExampleLineageNode)-[r:EXAMPLE_LINEAGE_FLOW]->(t:ExampleLineageNode)
+WHERE s.id STARTS WITH 'dsa.' AND t.id STARTS WITH 'dsa.'
+RETURN s.id, r.kind, r.resolution, t.id ORDER BY s.id, t.id;
+
+MATCH (a:ExampleLineageNode {kind: 'architecture'})
+      -[r:EXAMPLE_LINEAGE_BINDING]->(target:ExampleLineageNode)
+RETURN a.name, r.kind, r.status, target.id;
+```
+
+Run `docker compose -f 4-knowledge-graph/compose.yaml down` when finished.
+The Compose instance is disposable; the import replaces only this example's
+projection relationships and deletes only orphaned example projection nodes.
+
+To run automated architecture-to-graph verification in a disposable
+Testcontainer instead:
 
 ```bash
 ./gradlew endToEndTest
 ```
 
-Inspect `build/reports/end-to-end-report.html` and the graph reports under
-`build/projects/knowledgeGraph/graph-report/`. This runs the stub-backed graph
-flow described above; use `verifyExampleLineage` as well when checking the
-generated customer lineage.
+Inspect `build/reports/end-to-end-report.html` and
+`build/projects/knowledgeGraph/graph-report/testcontainer/`.
 
 ## Explore and contribute
 
@@ -135,7 +176,7 @@ generated customer lineage.
 | [`1-architecture`](1-architecture/) | ArchiMate model and architecture exports |
 | [`2-application`](2-application/) | Spring Boot application, Liquibase changelogs and PL/SQL |
 | [`3-lineage`](3-lineage/) | Pipeline configuration, reporting and example verification |
-| [`4-knowledge-graph`](4-knowledge-graph/) | Neo4j stub flow, graph verification and metadata API emulator |
+| [`4-knowledge-graph`](4-knowledge-graph/) | Neo4j projection, graph verification and separate metadata API emulator |
 
 The root-applied lineage plugin is configured in
 [`3-lineage/lineage-pipeline.gradle`](3-lineage/lineage-pipeline.gradle).
@@ -165,6 +206,8 @@ Gradle outputs live under `build/`; subproject outputs are under
 
 ## Learn more
 
+- [Customer lineage tutorial](https://flowdigger.github.io/how-to/build-first-lineage-slice/):
+  follow architecture, implementation, derivation and file projections.
 - [Developer path](https://flowdigger.github.io/role-paths/developer/) and
   [evidence model](https://flowdigger.github.io/core-concepts/evidence-model/):
   concepts and extension points.

@@ -1,72 +1,40 @@
-# Architecture Overview example-lineage-plsql
+# Architecture overview
+
+The runnable customer slice accepts `POST /customers`, inserts a raw customer
+through Java and JDBC, then calls the Oracle `load_customer_lineage` procedure.
+The procedure reads `raw_customer` and `customer_reference`, writes
+`valid_customer`, and uses it to write `merged_customer`.
 
 ```mermaid
-flowchart TB
-
-subgraph group_app["Application model"]
-  node_appmodel["Application and PL/SQL"]
-  node_loader["Lineage loader"]
-  node_loaderrepo["Loader repository"]
-end
-
-subgraph group_lineage["Lineage artifacts"]
-  node_architecture["Architecture model"]
-  node_lineagegen["Lineage generation"]
-  node_lineageout["Lineage artifacts"]
-end
-
-subgraph group_graph["Graph verification"]
-  node_graphclient["Knowledge graph client<br/>Spring Boot + Neo4j driver"]
-  node_graphcontainer[("Neo4j Testcontainer")]
-  node_verify["Graph verification"]
-end
-
-subgraph group_orchestration["Workflow orchestration"]
-  node_rootflow["Lifecycle orchestration<br/>[build.gradle]"]
-  node_reports["Workflow reports<br/>[build.gradle]"]
-end
-
-node_engineer(("Project user"))
-node_oracle[("Oracle database")]
-
-node_engineer -->|"runs lifecycle"| node_rootflow
-node_rootflow -->|"assembles model"| node_architecture
-node_rootflow -->|"prepares assets"| node_appmodel
-node_rootflow -->|"generates lineage"| node_lineagegen
-node_appmodel -->|"provides sources"| node_lineagegen
-node_lineagegen -->|"produces artifacts"| node_lineageout
-node_rootflow -->|"starts container flow"| node_graphclient
-node_rootflow -->|"checks artifacts"| node_lineageout
-node_rootflow -->|"loads model"| node_architecture
-node_rootflow -->|"invokes verification"| node_verify
-node_graphclient -->|"loads + dumps stub graph"| node_graphcontainer
-node_verify -->|"checks graph"| node_graphcontainer
-node_rootflow -->|"writes reports"| node_reports
-node_appmodel -->|"defines loader"| node_loader
-node_loader -->|"uses repository"| node_loaderrepo
-node_loaderrepo -.->|"accesses database"| node_oracle
-
-click node_appmodel "https://github.com/jurgenei/example-lineage-plsql/tree/main/2-application/src/main"
-click node_loader "https://github.com/jurgenei/example-lineage-plsql/blob/main/2-application/src/main/java/name/jurgenei/example/lineage/LineageLoaderService.java"
-click node_loaderrepo "https://github.com/jurgenei/example-lineage-plsql/blob/main/2-application/src/main/java/name/jurgenei/example/lineage/LineageLoaderRepository.java"
-click node_architecture "https://github.com/jurgenei/example-lineage-plsql/tree/main/1-architecture/src/main/resources"
-click node_lineagegen "https://github.com/jurgenei/example-lineage-plsql/tree/main/3-lineage/src/main/resources"
-click node_lineageout "https://github.com/jurgenei/example-lineage-plsql/tree/main/3-lineage/src/main/resources"
-click node_graphclient "https://github.com/jurgenei/example-lineage-plsql/tree/main/4-knowledge-graph/src/main/java"
-click node_graphcontainer "https://github.com/jurgenei/example-lineage-plsql/tree/main/4-knowledge-graph/src/main/resources/stub"
-click node_verify "https://github.com/jurgenei/example-lineage-plsql/tree/main/4-knowledge-graph"
-click node_rootflow "https://github.com/jurgenei/example-lineage-plsql/blob/main/build.gradle"
-click node_reports "https://github.com/jurgenei/example-lineage-plsql/blob/main/build.gradle"
-
-classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
-classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
-classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
-classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
-classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
-classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
-classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
-class node_appmodel,node_loader,node_loaderrepo,node_engineer toneBlue
-class node_architecture,node_lineagegen,node_lineageout,node_oracle toneAmber
-class node_graphclient,node_graphcontainer,node_verify toneMint
-class node_rootflow,node_reports toneRose
+flowchart LR
+    client["POST /customers"] --> controller["CustomerIntakeController"]
+    controller --> service["CustomerIntakeService"]
+    service --> jdbc["JdbcRawCustomerRepository"]
+    jdbc --> raw[("raw_customer")]
+    service --> loader["LineageLoaderService / Repository"]
+    loader --> proc["load_customer_lineage"]
+    raw --> proc
+    reference[("customer_reference")] --> proc
+    proc --> valid[("valid_customer")]
+    valid --> proc
+    proc --> merged[("merged_customer")]
 ```
+
+`1-architecture` models this slice in ArchiMate. Component properties declare
+bindings to the Spring configuration, Java controller and Oracle procedure.
+Embedded XML selects the database call and Java entrypoint for application
+stitching. These declarations are not proof that the application ran.
+
+`2-application` contains Java and Liquibase changelogs. Its Gradle task
+extracts SQL into `build/projects/application/ddl/` without deploying Oracle.
+`3-lineage` configures `org.flowdigger.lineage` to parse the current checkout,
+derive and validate flows, stitch them with architecture, and publish
+projections. SQL schema `DEMO_DSA_OWNER` maps to logical domain `dsa`.
+
+`4-knowledge-graph` loads generated GraphML, reachability and selected stitched
+architecture properties into Neo4j. Direct flows, reachability and declared
+architecture bindings use distinct relationship types. `endToEndTest` imports
+and verifies these outputs in an isolated Neo4j Testcontainer; the local
+Compose workflow provides a queryable instance. The metadata API emulator and
+legacy stub tasks remain separate. See the [README](README.md) for commands and
+limitations.

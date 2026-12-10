@@ -1,7 +1,7 @@
 plugins {
     id 'base'
-    id 'name.jurgenei.gradle.archi'
-    id 'name.jurgenei.gradle.xml'
+    id 'org.flowdigger.archi'
+    id 'org.flowdigger.xml'
 }
 
 group =  rootProject.group

@@ -14,8 +14,8 @@ class GrowthCrossModuleContractTest {
         Path root = ProjectRootPaths.root();
         String architectureBuild = Files.readString(root.resolve(Path.of("1-architecture", "build.gradle")), StandardCharsets.UTF_8);
         assertThat(architectureBuild).contains("assembleArchitectureModel");
-        assertThat(architectureBuild).contains("name.jurgenei.gradle.archi");
-        assertThat(architectureBuild).contains("name.jurgenei.gradle.xml");
+        assertThat(architectureBuild).contains("org.flowdigger.archi");
+        assertThat(architectureBuild).contains("org.flowdigger.xml");
         assertThat(architectureBuild).contains("test-lineage.export.xml");
         assertThat(architectureBuild).contains("test-lineage.xir");
         assertThat(architectureBuild).contains("xirFormat.set(\"beautified\")");
@@ -36,8 +36,8 @@ class GrowthCrossModuleContractTest {
         assertThat(applicationBuild).contains("application-assets.txt");
         assertThat(lineageBuild).contains("dependsOn(':publishLineage')");
         assertThat(lineageBuild).doesNotContain("XmlAstPlsqlGradleTask", "XsltTask");
-        assertThat(settings).contains("id 'org.flowdigger.lineage' version '1.0.2'");
-        assertThat(settings).contains("id 'org.flowdigger.xml' version '1.0.1'");
+        assertThat(settings).contains("id 'org.flowdigger.lineage' version '1.1.2'");
+        assertThat(settings).contains("id 'org.flowdigger.xml' version '1.1.2'");
         assertThat(settings).contains("dependencyResolutionManagement", "mavenCentral()");
         assertThat(rootBuild).contains("id 'org.flowdigger.lineage'");
         assertThat(rootBuild).contains("id 'org.flowdigger.xml' apply false");
@@ -61,8 +61,7 @@ class GrowthCrossModuleContractTest {
         assertThat(settings).contains("dependencyResolutionManagement", "mavenCentral()");
         assertThat(settings).contains("id 'org.springframework.boot' version '4.2.0'");
         assertThat(settings).contains("id 'io.spring.dependency-management' version '1.1.7'");
-        assertThat(settings).contains("id 'name.jurgenei.gradle.archi' version '0.1.10'");
-        assertThat(settings).contains("id 'org.flowdigger.gradle.archi' version archiPluginVersion");
+        assertThat(settings).contains("id 'org.flowdigger.archi' version '1.0.1'");
         assertThat(rootBuild).doesNotContain("mavenCentral()");
         assertThat(graphBuild).doesNotContain("mavenCentral()");
         assertThat(applicationBuild).contains("id 'org.springframework.boot'");
@@ -82,6 +81,8 @@ class GrowthCrossModuleContractTest {
         assertThat(rootBuild).contains("dependsOn(':knowledgeGraph:loadKnowledgeGraph')");
         assertThat(rootBuild).contains("dependsOn(':architecture:assembleArchitecture')");
         assertThat(rootBuild).contains("dependsOn(':knowledgeGraph:verifyKnowledgeGraph')");
-        assertThat(knowledgeGraphBuild).contains("dependsOn(':architecture:assembleArchitecture', ':lineage:generateLineage', 'startKnowledgeGraph', 'loadKnowledgeGraphStubData')");
+        assertThat(knowledgeGraphBuild).contains("dependsOn('loadGeneratedLineage')");
+        assertThat(knowledgeGraphBuild).contains("dependsOn('verifyGeneratedLineageGraph')");
+        assertThat(knowledgeGraphBuild).contains("dependsOn(':verifyExampleLineage', tasks.named('classes'))");
     }
 }
