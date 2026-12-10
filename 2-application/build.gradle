@@ -1,4 +1,7 @@
 import groovy.xml.XmlSlurper
+import org.gradle.api.file.FileSystemOperations
+
+import javax.inject.Inject
 import java.util.Locale
 import java.util.Properties
 
@@ -7,6 +10,11 @@ plugins {
     id 'jacoco'
     id 'org.springframework.boot'
     id 'io.spring.dependency-management'
+}
+
+abstract class DdlFileOperations {
+    @Inject
+    abstract FileSystemOperations getFileSystemOperations()
 }
 
 group =  rootProject.group
@@ -23,6 +31,7 @@ java {
 
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-liquibase'
 
     runtimeOnly 'com.oracle.database.jdbc:ojdbc11'
@@ -31,7 +40,6 @@ dependencies {
     testImplementation 'org.testcontainers:junit-jupiter:1.21.4'
     testImplementation 'org.testcontainers:oracle-xe:1.21.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    implementation 'org.springframework.boot:spring-boot-starter-web'
 }
 
 tasks.named('test') {
@@ -74,6 +82,7 @@ tasks.register('extractOracleSchemaDdl') {
 
     def dbResourcesDir = layout.projectDirectory.dir('src/main/resources/db')
     def outputDir = layout.buildDirectory.dir('ddl')
+    def fileSystemOperations = objects.newInstance(DdlFileOperations).fileSystemOperations
     String localDefaultSchema = null
     File localGradleProperties = file('gradle.properties')
     if (localGradleProperties.isFile()) {
@@ -104,7 +113,7 @@ tasks.register('extractOracleSchemaDdl') {
 
         File ddlRoot = outputDir.get().asFile
         if (ddlRoot.exists()) {
-            project.delete(ddlRoot)
+            fileSystemOperations.delete { delete ddlRoot }
         }
         ddlRoot.mkdirs()
 
