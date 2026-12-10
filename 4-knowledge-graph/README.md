@@ -1,9 +1,19 @@
 # 4-knowledge-graph
 
-Knowledge-graph module now exposes two complementary capabilities:
+Knowledge-graph module exposes two separate capabilities:
 
-1. Existing deterministic lineage smoke flow (Testcontainers + Neo4j).
-2. Collibra-emulator style metadata ingestion API backed by same Neo4j graph.
+1. Generated lineage projection and verification (Neo4j).
+2. Collibra-emulator style metadata ingestion API.
+
+The projection imports published GraphML direct flows, computed reachability,
+and selected architecture/configuration bindings from the stitched
+application. It uses `ExampleLineageNode` nodes and separate
+`EXAMPLE_LINEAGE_FLOW`, `EXAMPLE_LINEAGE_REACHES` and
+`EXAMPLE_LINEAGE_BINDING` relationships. Bindings are declared metadata;
+reachability is a closure, not direct flow. The import replaces only
+relationships owned by this projection and removes obsolete nodes only when
+they have no remaining relationships. The API uses separate `Asset` nodes; it
+does not automatically expose this projection.
 
 ## API surface
 
@@ -19,7 +29,7 @@ POST /api/validation
 
 ## Concept model
 
-Single graph keeps both technical lineage and governance metadata.
+The metadata API can store both technical lineage and governance metadata.
 
 - Technical view: `READS`, `WRITES`, `CALLS`, `CONTAINS`
 - Catalog view: `BELONGS_TO`, `OWNED_BY`, `DESCRIBES`, `PART_OF`, `SAME_AS`
@@ -46,10 +56,15 @@ Run module tests only:
 ./gradlew :knowledgeGraph:test
 ```
 
-Run existing knowledge-graph flow tasks:
+Load generated lineage into the example local Neo4j instance:
 
 ```bash
-./gradlew :knowledgeGraph:startKnowledgeGraphContainer
-./gradlew :knowledgeGraph:loadKnowledgeGraphStubData
-./gradlew :knowledgeGraph:verifyKnowledgeGraphModel
+export NEO4J_PASSWORD='<choose-a-local-password>'
+docker compose -f 4-knowledge-graph/compose.yaml up -d --wait
+./gradlew loadKnowledgeGraph
+docker compose -f 4-knowledge-graph/compose.yaml down
 ```
+
+`./gradlew verifyKnowledgeGraph` uses a disposable Neo4j Testcontainer to
+verify generated artifacts. The older `*StubData` and `verifyKnowledgeGraphModel`
+tasks remain separate stub-based smoke tests.

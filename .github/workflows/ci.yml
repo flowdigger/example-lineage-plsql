@@ -12,15 +12,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Checkout lineage build logic
-        run: bash .github/scripts/checkout-lineage-build-logic.sh
-
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+
+      - name: Bootstrap lineage build logic
+        run: bash .github/scripts/checkout-lineage-build-logic.sh
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -49,15 +49,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Checkout lineage build logic
-        run: bash .github/scripts/checkout-lineage-build-logic.sh
-
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+
+      - name: Bootstrap lineage build logic
+        run: bash .github/scripts/checkout-lineage-build-logic.sh
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -88,15 +88,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Checkout lineage build logic
-        run: bash .github/scripts/checkout-lineage-build-logic.sh
-
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+
+      - name: Bootstrap lineage build logic
+        run: bash .github/scripts/checkout-lineage-build-logic.sh
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -107,13 +107,8 @@ jobs:
 #          name: lineage-artifacts
 #          path: artifacts/lineage
 
-      - name: Run knowledge-graph load and dump scripts
-        run: |
-          bash 4-knowledge-graph/scripts/load-stub-graph.sh
-          bash 4-knowledge-graph/scripts/dump-stub-graph.sh
-
-      - name: Run graph verification lifecycle
-        run: ./gradlew --no-daemon assembleArchitecture startKnowledgeGraph loadKnowledgeGraph verifyKnowledgeGraph
+      - name: Verify generated lineage in Neo4j
+        run: ./gradlew --no-daemon verifyKnowledgeGraph :knowledgeGraph:test
 
       - name: Upload graph artifacts
         if: always()
@@ -133,15 +128,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Checkout lineage build logic
-        run: bash .github/scripts/checkout-lineage-build-logic.sh
-
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+
+      - name: Bootstrap lineage build logic
+        run: bash .github/scripts/checkout-lineage-build-logic.sh
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew

@@ -4,11 +4,12 @@ plugins {
     id 'com.github.spotbugs' apply false
 
     // Data lineage plugin publishing
-    id 'org.flowdigger.gradle.archi' apply false
+    id 'org.flowdigger.archi' apply false
 
     // Current lineage pipeline and parser plugins
     id 'org.flowdigger.antlr' apply false
     id 'org.flowdigger.antlr.plsql' apply false
+    id 'org.flowdigger.antlr.java' apply false
     id 'org.flowdigger.xml' apply false
     id 'org.flowdigger.python' apply false
     id 'org.flowdigger.ooxml' apply false

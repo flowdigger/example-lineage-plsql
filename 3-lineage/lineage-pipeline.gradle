@@ -1,11 +1,13 @@
-def lineageSourceRoot = layout.buildDirectory.dir('lineage-source').get().asFile
+def lineageSourceRoot = rootProject.projectDir.parentFile
 def lineageBuildRoot = file(providers.gradleProperty('buildRoot')
         .orElse(providers.environmentVariable('LINEAGE_BUILD_ROOT'))
         .orElse(layout.buildDirectory.dir('lineage-uniform').map { it.asFile.absolutePath })
         .get())
-def lineageRepoDir = new File(lineageSourceRoot, 'example-lineage-plsql')
+def lineageRepoDir = rootProject.projectDir
 def ddlDirectory = project(':application').layout.buildDirectory.dir('ddl').get().asFile
 def lineageSourceDirectory = lineageRepoDir.toPath().relativize(ddlDirectory.toPath()).toString()
+def javaSourceDirectory = lineageRepoDir.toPath()
+        .relativize(project(':application').file('src/main/java').toPath()).toString()
 def architectureModel = project(':architecture').layout.buildDirectory
         .file('archi-export/test-lineage.export.xml').get().asFile
 
@@ -17,17 +19,28 @@ lineagePipeline {
         inputFormat.set('archimate-exchange')
         dependsOn(':architecture:assembleArchitectureModel')
     }
+    systemId = 'example'
+    defaults {
+        xirOutputFormat.set('beautified')
+    }
     schemaNames = ['dsa']
     schemaAliases = [demo_dsa_owner: 'dsa']
     profiles {
         profile('plsql') {
             strategy.set('plsql')
+            stages {
+                stage('parseLineageSources') {
+                    parameter('failOnError', true)
+                }
+            }
+        }
+        profile('java') {
+            strategy.set('java')
         }
     }
     repos {
         repo {
-            uri.set('https://github.com/flowdigger/example-lineage-plsql')
-            ref.set('main')
+            uri.set(lineageRepoDir.absolutePath)
             sourceSet('application') {
                 parserPlugin.set('org.flowdigger.antlr.plsql')
                 profile.set('plsql')
@@ -35,11 +48,26 @@ lineagePipeline {
                 schemas.set(['dsa'])
                 includes.set(['**/*.sql'])
             }
+            sourceSet('applicationJava') {
+                parserPlugin.set('org.flowdigger.antlr.java')
+                profile.set('java')
+                component.set('customer-intake')
+                sourceDirectory.set(javaSourceDirectory)
+                schemas.set(['dsa'])
+                includes.set(['**/*.java'])
+            }
         }
     }
 }
 
 afterEvaluate {
+    tasks.matching { it.name.startsWith('syncLineageRepo') && it.name != 'syncLineageRepos' }.configureEach {
+        enabled = false
+    }
+    // The bundled JSON stylesheet emits serialized text, not canonical JSON events.
+    tasks.named('exportJsonForGraph') {
+        outputMethod.set('text')
+    }
     tasks.named('syncLineageRepos') {
         dependsOn(':application:prepareApplicationAssets')
     }

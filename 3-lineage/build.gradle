@@ -52,7 +52,7 @@ tasks.register('generateLineage') {
 tasks.register('verifyExampleLineage') {
     group = 'verification'
     description = 'Verifies published lineage for the example customer procedure.'
-    dependsOn(':publishLineage')
+    dependsOn(':publishLineage', ':computeLineageReachability')
     doLast {
         def astDir = new File(lineageBuildRoot, '1.parse/sql/application/ast')
         def observationsDir = new File(lineageBuildRoot, '2.observe/sql/application')
@@ -62,10 +62,8 @@ tasks.register('verifyExampleLineage') {
             throw new GradleException('Expected exactly one AST and observation for load_customer_lineage.')
         }
         def observation = observations.first().text
-        if (!observation.contains('name "load_customer_lineage"')
-                || !observation.contains('name "raw_customer"')
-                || !observation.contains('name "valid_customer"')
-                || !observation.contains('name "merged_customer"')) {
+        if (!['load_customer_lineage', 'raw_customer', 'customer_reference', 'valid_customer', 'merged_customer']
+                .every { observation.contains("name=${it}") }) {
             throw new GradleException('Customer procedure observation is incomplete.')
         }
 
@@ -81,6 +79,87 @@ tasks.register('verifyExampleLineage') {
         ]
         if (!edges.containsAll(expected)) {
             throw new GradleException("Published customer lineage is incomplete. Expected ${expected}, found ${edges}.")
+        }
+        def jsonFile = new File(lineageBuildRoot, '9.publish/artifacts/json/lineage.json')
+        def rdfFile = new File(lineageBuildRoot, '9.publish/artifacts/rdf/lineage.rdf')
+        requireFiles([jsonFile, rdfFile])
+        def json = new groovy.json.JsonSlurper().parse(jsonFile)
+        def jsonEdges = json.edges.collect { [it.source, it.target] } as Set
+        if (!jsonEdges.containsAll(expected)) {
+            throw new GradleException("Published JSON is missing customer flows: ${expected - jsonEdges}.")
+        }
+        def rdf = new groovy.xml.XmlSlurper().parse(rdfFile)
+        def rdfEdges = rdf.depthFirst().findAll { it.name() == 'Description' }.collect { description ->
+            [description.children().find { it.name() == 'source' }?.text(),
+             description.children().find { it.name() == 'target' }?.text()]
+        } as Set
+        if (!rdfEdges.containsAll(expected)) {
+            throw new GradleException("Published RDF is missing customer flows: ${expected - rdfEdges}.")
+        }
+
+        def appFile = new File(lineageBuildRoot, '6.stitch/lineage/app/xml/customer-intake.xml')
+        requireFiles([appFile])
+        def app = new groovy.xml.XmlSlurper().parse(appFile)
+        def metadata = app.properties.property.collectEntries { [(it.@key.text()): it.text()] }
+        def propertiesFile = rootProject.file(metadata['configuration.file'] ?: '')
+        if (!propertiesFile.isFile()) {
+            throw new GradleException("Architecture configuration file missing: ${propertiesFile}")
+        }
+        def properties = new Properties()
+        propertiesFile.withInputStream { properties.load(it) }
+        def configKey = metadata['configuration.key']
+        if (configKey != 'spring.liquibase.change-log'
+                || properties.getProperty(configKey) != 'classpath:db/changelog/db.changelog-master.xml') {
+            throw new GradleException("Architecture configuration binding does not match ${propertiesFile}.")
+        }
+        def entrypoint = 'name.jurgenei.example.lineage.intake.CustomerIntakeController'
+        if (metadata['java.entrypoint'] != entrypoint
+                || !app.database.'java-lineage'.role.entrypoint.any { it.@class.text() == entrypoint }
+                || !app.database.'java-lineage'.role.flows.'direct-flow'.any {
+                    it.@'source-fqn'.text() == entrypoint && it.evidence.size() > 0
+                }
+                || metadata['oracle.procedure'] != 'dsa.load_customer_lineage'
+                || !app.database.procedures.procedure.any {
+                    it.@name.text() == 'load_customer_lineage' && it.@'resolution-status'.text() == 'PROVEN'
+                }) {
+            throw new GradleException('Architecture Java or Oracle binding is missing from stitched application output.')
+        }
+
+        // Java entry → JDBC insert → PL/SQL routine → tables, stitched on typed refs.
+        def reachabilityFile = new File(lineageBuildRoot, '5.merge/lineage-reachability.xml')
+        requireFiles([reachabilityFile])
+        def reachability = new groovy.xml.XmlSlurper().parse(reachabilityFile)
+        def entry = reachability.entry.find { it.@key.text() == 'urn:fd:entry:example:http:POST%20/customers' }
+        if (entry.isEmpty()) {
+            throw new GradleException('Reachability is missing entry POST /customers.')
+        }
+        def reached = entry.reaches.collect { it.@key.text() } as Set
+        def expectedReach = [
+                'urn:fd:column:example:dsa:raw_customer.customer_id',
+                'urn:fd:column:example:dsa:raw_customer.customer_name',
+                'urn:fd:column:example:dsa:raw_customer.city',
+                'urn:fd:column:example:dsa:raw_customer.annual_revenue',
+                'urn:fd:table:example:dsa:raw_customer',
+                'urn:fd:routine:example:dsa:load_customer_lineage',
+                'urn:fd:table:example:dsa:valid_customer',
+                'urn:fd:table:example:dsa:merged_customer'
+        ]
+        def missing = expectedReach - reached
+        if (missing) {
+            throw new GradleException("POST /customers reachability incomplete. Missing ${missing}.")
+        }
+
+        def javaFlows = new File(lineageBuildRoot, '3.direct-flow/java/applicationJava/direct-flow.applicationJava.xml')
+        requireFiles([javaFlows])
+        def diagnostics = new groovy.xml.XmlSlurper().parse(javaFlows).depthFirst()
+                .findAll { it.name() == 'diagnostic' }
+                .collect { it.@code.text() }
+                .countBy { it }
+        logger.lifecycle("Java diagnostics: ${diagnostics ?: 'none'}")
+        def allowedDiagnostics = ['unmodeled-call': 1]
+        def unexpected = diagnostics.findAll { code, n -> n > (allowedDiagnostics[code] ?: 0) }
+        if (unexpected) {
+            throw new GradleException("Unexpected Java diagnostics ${unexpected}; allowed ${allowedDiagnostics}.")
         }
     }
 }
