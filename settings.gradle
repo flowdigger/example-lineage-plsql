@@ -1,6 +1,6 @@
 pluginManagement {
     plugins {
-        id 'org.owasp.dependencycheck' version '13.0.0'
+        id 'org.owasp.dependencycheck' version '13.1.0'
         id 'com.github.spotbugs' version '6.5.15'
         id 'org.flowdigger.archi' version '1.0.1'
         id 'org.flowdigger.antlr' version '1.1.2'
